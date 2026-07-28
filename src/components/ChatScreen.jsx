@@ -37,10 +37,10 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
   const [showSkipButton, setShowSkipButton] = useState(false);
   const [consecutiveSuccess, setConsecutiveSuccess] = useState(0);
 
-  // STT & Voice State
+  // STT & Toggle Mic State
   const [isRecording, setIsRecording] = useState(false);
   const [sttTranscript, setSttTranscript] = useState('');
-  const [sttStatusMsg, setSttStatusMsg] = useState('마이크 버튼을 누르고 말씀하세요');
+  const [sttStatusMsg, setSttStatusMsg] = useState('마이크 버튼을 한 번 눌러 말씀해 주세요 (토글 방식)');
 
   // Text Input Fallback
   const [showKeyboardInput, setShowKeyboardInput] = useState(false);
@@ -93,53 +93,67 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
     ));
   };
 
-  // Start Mic Recording (Push-to-Talk)
-  const handleMicMouseDown = (e) => {
-    if (e) e.preventDefault();
-    if (isRecording) return;
+  // Toggle Microphone Click Handler (1st click = Start, 2nd click = Stop & Submit)
+  const handleToggleMicClick = () => {
+    if (isRecording) {
+      // 2nd Click -> Stop & Submit
+      stopMicAndSubmit();
+    } else {
+      // 1st Click -> Start Recording
+      startMicRecording();
+    }
+  };
+
+  const startMicRecording = () => {
     stopSpeech();
 
     if (!isSpeechRecognitionSupported()) {
-      setSttStatusMsg('이 브라우저는 음성 인식을 지원하지 않습니다. 키보드 입력을 사용해 주세요.');
+      setSttStatusMsg('이 브라우저는 음성 인식을 지원하지 않습니다. 아래 직접입력을 이용해 주세요.');
       setShowKeyboardInput(true);
       return;
     }
 
     setIsRecording(true);
     setSttTranscript('');
-    setSttStatusMsg('음성 듣는 중... (손을 떼면 완료)');
+    setSttStatusMsg('🎙️ 음성 인식 중... 말씀하신 후 다시 마이크를 누르면 전송됩니다!');
 
     recognizerRef.current.startListening(
-      (text) => {
-        setSttTranscript(text);
+      // On live transcript result
+      (liveText) => {
+        setSttTranscript(liveText);
+        setSttStatusMsg(`인식 중: "${liveText}" (마이크를 다시 누르면 완료)`);
       },
+      // On friendly error
       (friendlyErr) => {
         setIsRecording(false);
         setSttStatusMsg(friendlyErr);
       },
-      () => {
-        setIsRecording(false);
+      // On speech end
+      (finalText) => {
+        // Speech ended naturally
       }
     );
   };
 
-  // Stop Mic Recording
-  const handleMicMouseUp = async (e) => {
-    if (e) e.preventDefault();
-    if (!isRecording) return;
+  const stopMicAndSubmit = async () => {
     setIsRecording(false);
+    let capturedText = sttTranscript;
 
     if (recognizerRef.current) {
-      recognizerRef.current.stopListening();
+      const lastText = recognizerRef.current.stopListening();
+      if (lastText && lastText.length > capturedText.length) {
+        capturedText = lastText;
+      }
     }
 
-    const finalRaw = sttTranscript.trim();
-    if (!finalRaw) {
-      setSttStatusMsg('마이크 버튼을 누르고 말씀하거나, 텍스트 입력을 사용해 보세요!');
+    const cleanText = capturedText.trim();
+    if (!cleanText) {
+      setSttStatusMsg('소리가 인식되지 않았습니다. 마이크를 켜고 큰 소리로 말씀하거나 입력창을 이용해 보세요!');
       return;
     }
 
-    await submitStudentText(finalRaw);
+    setSttTranscript('');
+    await submitStudentText(cleanText);
   };
 
   // Submit Text (via STT or Keyboard Fallback)
@@ -277,7 +291,7 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
 
     setCurrentCorrection(null);
     setStage('STUDENT_SPEAK');
-    setSttStatusMsg('마이크 버튼을 누르고 답변해 주세요!');
+    setSttStatusMsg('마이크 버튼을 한 번 누르고 답변해 주세요!');
 
     speakText(aiNextMsg.text, 1.0);
   };
@@ -300,26 +314,26 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-65px)] max-w-md mx-auto bg-[#FAF7F2] text-slate-900">
+    <div className="flex flex-col h-[calc(100vh-65px)] max-w-md mx-auto bg-[#FAF7F2] text-slate-950">
       
-      {/* Top Session Nav */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-amber-200/80 sticky top-0 z-10 shadow-sm">
+      {/* Top Session Nav - Solid Opaque Background */}
+      <div className="flex items-center justify-between px-4 py-3 bg-[#FAF7F2] border-b-2 border-amber-200/90 sticky top-0 z-20 shadow-sm">
         <button
           onClick={handleFinishSession}
-          className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 hover:bg-slate-200 flex items-center gap-1 text-xs font-bold"
+          className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-slate-950 hover:bg-amber-100 flex items-center gap-1 text-xs font-black shadow-sm"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>홈으로</span>
         </button>
 
         <div className="text-center">
-          <span className="text-xs font-black text-amber-900 block">{topic.title}</span>
-          <span className="text-[11px] text-slate-600 font-semibold">페르소나: {topic.persona}</span>
+          <span className="text-xs font-black text-amber-950 block">{topic.title}</span>
+          <span className="text-[11px] text-slate-900 font-extrabold">페르소나: {topic.persona}</span>
         </div>
 
         <button
           onClick={handleFinishSession}
-          className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-bold flex items-center gap-1 transition-all"
+          className="px-3 py-1.5 rounded-xl bg-rose-100 border border-rose-300 text-rose-950 hover:bg-rose-200 text-xs font-black flex items-center gap-1 shadow-sm"
         >
           <LogOut className="w-4 h-4" />
           <span>종료</span>
@@ -334,40 +348,40 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             {/* AI Question Bubble */}
             {msg.sender === 'AI' && (
               <div className="flex items-start gap-2.5 max-w-[88%]">
-                <div className="w-9 h-9 rounded-2xl bg-amber-500 flex items-center justify-center text-white text-xs font-black shadow-sm shrink-0 mt-0.5">
+                <div className="w-9 h-9 rounded-2xl bg-amber-500 flex items-center justify-center text-slate-950 text-xs font-black shadow-sm shrink-0 mt-0.5">
                   AI
                 </div>
                 <div 
                   onClick={() => toggleTranslation(msg.id)}
-                  className="rounded-2xl rounded-tl-none bg-white border border-amber-200/90 p-4 text-slate-900 shadow-sm cursor-pointer hover:border-amber-400 transition-all"
+                  className="rounded-2xl rounded-tl-none bg-white border-2 border-amber-200 p-4 text-slate-950 shadow-sm cursor-pointer hover:border-amber-400 transition-all"
                 >
-                  <p className="text-sm font-extrabold leading-relaxed mb-2 text-slate-900">{msg.text}</p>
+                  <p className="text-sm font-black leading-relaxed mb-2 text-slate-950">{msg.text}</p>
                   
-                  <div className="flex items-center justify-between text-xs border-t border-slate-100 pt-2 mt-1">
+                  <div className="flex items-center justify-between text-xs border-t border-amber-100 pt-2 mt-1">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={(e) => { e.stopPropagation(); handlePlayTTS(msg.text, 1.0); }}
-                        className="flex items-center gap-1 text-amber-700 hover:text-amber-900 font-black"
+                        className="flex items-center gap-1 text-amber-900 hover:text-amber-950 font-black"
                       >
                         <Volume2 className="w-4 h-4" />
                         <span>1.0x</span>
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); handlePlayTTS(msg.text, 0.8); }}
-                        className="flex items-center gap-1 text-slate-500 hover:text-slate-800 font-bold"
+                        className="flex items-center gap-1 text-slate-900 font-extrabold"
                       >
                         <span>🐢 0.8x</span>
                       </button>
                     </div>
 
-                    <span className="text-[11px] text-amber-800 font-bold flex items-center gap-1">
-                      <Languages className="w-3.5 h-3.5 text-amber-600" />
+                    <span className="text-[11px] text-amber-950 font-black flex items-center gap-1">
+                      <Languages className="w-3.5 h-3.5 text-amber-700" />
                       터치 시 한글
                     </span>
                   </div>
 
                   {msg.showTranslation && (
-                    <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-amber-100 border border-amber-300 text-xs text-amber-950 font-black">
                       💡 {msg.translation}
                     </div>
                   )}
@@ -378,8 +392,8 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             {/* Student Raw STT Bubble */}
             {msg.sender === 'USER_RAW' && (
               <div className="flex justify-end">
-                <div className="rounded-2xl rounded-tr-none bg-amber-500 text-white p-3.5 max-w-[80%] text-sm font-bold shadow-sm">
-                  <p className="text-[10px] text-amber-100 font-extrabold mb-0.5">내 답변 (Raw STT)</p>
+                <div className="rounded-2xl rounded-tr-none bg-amber-500 text-slate-950 p-3.5 max-w-[80%] text-sm font-black shadow-sm">
+                  <p className="text-[10px] text-slate-900 font-black mb-0.5">내 답변 (Raw STT)</p>
                   {msg.text}
                 </div>
               </div>
@@ -387,18 +401,18 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
 
             {/* Saved Past Correction Bubble */}
             {msg.sender === 'AI_CORRECTION' && (
-              <div className="rounded-2xl bg-amber-100/90 border border-amber-300 p-3.5 text-slate-900 text-xs my-2 shadow-sm">
-                <div className="flex items-center justify-between font-black text-amber-900 mb-1">
+              <div className="rounded-2xl bg-amber-100 border-2 border-amber-300 p-3.5 text-slate-950 text-xs my-2 shadow-sm">
+                <div className="flex items-center justify-between font-black text-amber-950 mb-1">
                   <span>✨ 올바른 교정 표현</span>
                   <button
                     onClick={() => handleSaveToScrapbook(msg.text)}
-                    className="flex items-center gap-1 text-amber-800 hover:text-amber-950 font-bold"
+                    className="flex items-center gap-1 text-amber-900 hover:text-slate-950 font-black"
                   >
-                    <Star className={`w-4 h-4 ${savedStarIds.has(msg.text) ? 'fill-amber-500 text-amber-500' : ''}`} />
+                    <Star className={`w-4 h-4 ${savedStarIds.has(msg.text) ? 'fill-amber-500 text-amber-600' : ''}`} />
                     <span>저장</span>
                   </button>
                 </div>
-                <p className="text-sm font-extrabold text-slate-900">{msg.text}</p>
+                <p className="text-sm font-black text-slate-950">{msg.text}</p>
               </div>
             )}
 
@@ -407,10 +421,10 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
 
         {/* Current Active Correction Card (Step 4 & 5 Drilling Focus) */}
         {currentCorrection && (
-          <div className="my-4 rounded-3xl bg-amber-50 border-2 border-amber-400 p-4 text-slate-900 shadow-md animate-fade-in">
+          <div className="my-4 rounded-3xl bg-amber-100/95 border-2 border-amber-500 p-4 text-slate-950 shadow-md animate-fade-in">
             
             <div className="flex items-center justify-between mb-2">
-              <span className="px-3 py-1 rounded-full bg-amber-500 text-white font-black text-xs flex items-center gap-1 shadow-sm">
+              <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1 shadow-sm">
                 <Sparkles className="w-3.5 h-3.5" />
                 AI 의도 파악 & 올바른 문장 교정
               </span>
@@ -419,8 +433,8 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
                 onClick={() => handleSaveToScrapbook(currentCorrection.correctedSentence)}
                 className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1 transition-all ${
                   savedStarIds.has(currentCorrection.correctedSentence)
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
+                    ? 'bg-amber-500 text-slate-950 border border-amber-600'
+                    : 'bg-white text-slate-950 border border-amber-300 hover:bg-amber-100'
                 }`}
               >
                 <Star className="w-4 h-4 fill-current" />
@@ -429,16 +443,16 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             </div>
 
             {/* Corrected Sentence with Stress Bolding */}
-            <div className="bg-white rounded-2xl p-4 border border-amber-200 mb-3 shadow-inner">
-              <p className="text-xs text-amber-800 font-black mb-1">원어민 추천 표현 (강세 강조):</p>
-              <p className="text-base font-black text-slate-900 leading-relaxed">
+            <div className="bg-white rounded-2xl p-4 border border-amber-300 mb-3 shadow-inner">
+              <p className="text-xs text-amber-950 font-black mb-1">원어민 추천 표현 (강세 강조):</p>
+              <p className="text-base font-black text-slate-950 leading-relaxed">
                 {formatWithStress(currentCorrection.correctedSentence).split(' ').map((word, idx) => {
                   const isBold = word.startsWith('**') && word.endsWith('**');
                   const cleanWord = word.replace(/\*\*/g, '');
                   return (
                     <span 
                       key={idx} 
-                      className={isBold ? 'text-amber-800 underline underline-offset-4 decoration-amber-500 font-black mr-1 inline-block' : 'mr-1 inline-block'}
+                      className={isBold ? 'text-amber-950 underline underline-offset-4 decoration-amber-600 font-black mr-1 inline-block' : 'mr-1 inline-block'}
                     >
                       {cleanWord}
                     </span>
@@ -448,19 +462,19 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             </div>
 
             {/* Audio Playback Control */}
-            <div className="flex items-center justify-between bg-white/90 rounded-xl p-2.5 px-3 border border-amber-200 mb-3">
-              <span className="text-xs text-slate-700 font-bold">원어민 발음 듣기:</span>
+            <div className="flex items-center justify-between bg-white rounded-xl p-2.5 px-3 border border-amber-300 mb-3">
+              <span className="text-xs text-slate-950 font-black">원어민 발음 듣기:</span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handlePlayTTS(currentCorrection.correctedSentence, 1.0)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-black flex items-center gap-1 shadow-sm"
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm"
                 >
                   <Volume2 className="w-4 h-4" />
                   <span>1.0x 정속</span>
                 </button>
                 <button
                   onClick={() => handlePlayTTS(currentCorrection.correctedSentence, 0.8)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-lg bg-amber-200 text-slate-950 text-xs font-black flex items-center gap-1"
                 >
                   <span>🐢 0.8x 천천히</span>
                 </button>
@@ -468,9 +482,9 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             </div>
 
             {/* Drilling Instruction Notice */}
-            <div className="text-xs text-amber-950 font-bold bg-amber-200/80 p-3 rounded-xl flex items-center gap-2 border border-amber-300">
-              <CheckCircle2 className="w-5 h-5 text-amber-700 shrink-0" />
-              <span>하단 마이크를 누르고 이 교정 문장을 따라 읽어야 다음 대화로 진행됩니다!</span>
+            <div className="text-xs text-slate-950 font-black bg-amber-200/90 p-3 rounded-xl flex items-center gap-2 border border-amber-400">
+              <CheckCircle2 className="w-5 h-5 text-amber-800 shrink-0" />
+              <span>마이크를 한 번 누르고 이 교정 문장을 따라 읽은 후 다시 눌러주세요!</span>
             </div>
 
             {/* 2-Out Skip Button (Step 6) */}
@@ -478,9 +492,9 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
               <div className="mt-3 text-center animate-bounce">
                 <button
                   onClick={handleSkipRepeat}
-                  className="w-full py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shadow-md flex items-center justify-center gap-2"
+                  className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-md flex items-center justify-center gap-2 border border-amber-600"
                 >
-                  <SkipForward className="w-4 h-4 text-yellow-200" />
+                  <SkipForward className="w-4 h-4 text-slate-950" />
                   <span>⏭️ 스킵하고 대화 이어가기 (스트레스 방지)</span>
                 </button>
               </div>
@@ -492,27 +506,27 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Bottom Push-To-Talk Controller */}
-      <div className="p-4 bg-white border-t border-amber-200/80 rounded-t-3xl shadow-xl">
+      {/* Bottom Controller - Single Click Toggle Microphone */}
+      <div className="p-4 bg-white border-t-2 border-amber-200/90 rounded-t-3xl shadow-xl">
         
         {/* Status helper text */}
-        <p className="text-center text-xs font-bold text-amber-900 mb-3 animate-pulse">
+        <p className="text-center text-xs font-black text-slate-950 mb-3 animate-pulse">
           {sttStatusMsg}
         </p>
 
         {/* Keyboard Input Fallback Toggle View */}
         {showKeyboardInput ? (
-          <form onSubmit={handleKeyboardFormSubmit} className="flex items-center gap-2 mb-2">
+          <form onSubmit={handleKeyboardFormSubmit} className="flex items-center gap-2 mb-3">
             <input
               type="text"
               value={textInputValue}
               onChange={(e) => setTextInputValue(e.target.value)}
               placeholder={stage === 'DRILLING_REPEAT' ? '교정 문장을 입력해 보세요...' : '영어 문장을 직접 입력해 보세요...'}
-              className="flex-1 px-4 py-3 rounded-2xl bg-slate-50 border border-amber-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+              className="flex-1 px-4 py-3 rounded-2xl bg-amber-50 border-2 border-amber-300 text-sm font-black text-slate-950 focus:outline-none focus:border-amber-500 shadow-inner"
             />
             <button
               type="submit"
-              className="px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1 shadow-md"
+              className="px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-1 shadow-md"
             >
               <Send className="w-4 h-4" />
               <span>전송</span>
@@ -520,7 +534,7 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
             <button
               type="button"
               onClick={() => setShowKeyboardInput(false)}
-              className="px-3 py-3 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold"
+              className="px-3 py-3 rounded-2xl bg-slate-200 text-slate-950 text-xs font-black"
             >
               닫기
             </button>
@@ -532,35 +546,30 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
           {/* SOS Hint Button */}
           <button
             onClick={() => setShowSosModal(true)}
-            className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 flex flex-col items-center justify-center gap-1 transition-all text-xs font-black shadow-sm"
+            className="p-3.5 rounded-2xl bg-amber-100 border-2 border-amber-300 text-slate-950 hover:bg-amber-200 flex flex-col items-center justify-center gap-1 transition-all text-xs font-black shadow-sm"
           >
-            <HelpCircle className="w-5 h-5 text-amber-600" />
+            <HelpCircle className="w-5 h-5 text-amber-800" />
             <span>SOS 힌트</span>
           </button>
 
-          {/* Push-to-Talk Microphone Button */}
+          {/* Toggle Microphone Button (Single Click Start / Stop) */}
           <button
-            onMouseDown={handleMicMouseDown}
-            onMouseUp={handleMicMouseUp}
-            onTouchStart={handleMicMouseDown}
-            onTouchEnd={handleMicMouseUp}
+            onClick={handleToggleMicClick}
             className={`flex-1 py-4 rounded-3xl font-black text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition-all duration-200 select-none ${
               isRecording
-                ? 'bg-rose-600 text-white scale-95 shadow-rose-600/50 animate-pulse'
-                : stage === 'DRILLING_REPEAT'
-                ? 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-500/30'
-                : 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-500/30'
+                ? 'bg-rose-600 text-white scale-105 shadow-rose-600/40 animate-pulse border-2 border-rose-700'
+                : 'bg-amber-500 text-slate-950 hover:bg-amber-600 shadow-amber-500/30 border-2 border-amber-600'
             }`}
           >
             {isRecording ? (
               <>
                 <MicOff className="w-6 h-6 animate-spin" />
-                <span>녹음 중... (손을 떼면 완료)</span>
+                <span>🎙️ 녹음 중... (한 번 더 누르면 완료)</span>
               </>
             ) : (
               <>
-                <Mic className="w-6 h-6" />
-                <span>{stage === 'DRILLING_REPEAT' ? '🎙️ 누르고 따라 읽기' : '🎙️ 누르고 말하기'}</span>
+                <Mic className="w-6 h-6 text-slate-950" />
+                <span>{stage === 'DRILLING_REPEAT' ? '🎙️ 누르고 따라 읽기 (클릭 토글)' : '🎙️ 누르고 말하기 (클릭 토글)'}</span>
               </>
             )}
           </button>
@@ -568,10 +577,10 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
           {/* Keyboard Input Toggle Button */}
           <button
             onClick={() => setShowKeyboardInput(!showKeyboardInput)}
-            className="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 flex flex-col items-center justify-center gap-1 transition-all text-xs font-bold shadow-sm"
+            className="p-3.5 rounded-2xl bg-amber-100 border-2 border-amber-300 text-slate-950 hover:bg-amber-200 flex flex-col items-center justify-center gap-1 transition-all text-xs font-black shadow-sm"
             title="텍스트 직접 입력"
           >
-            <Keyboard className="w-5 h-5 text-slate-700" />
+            <Keyboard className="w-5 h-5 text-amber-800" />
             <span>직접입력</span>
           </button>
 
@@ -581,12 +590,12 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
       {/* SOS Hint Modal */}
       {showSosModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white border-2 border-amber-300 rounded-3xl p-6 text-slate-900 shadow-2xl">
-            <h3 className="text-base font-black text-amber-900 mb-2 flex items-center gap-2">
-              <HelpCircle className="w-5 h-5 text-amber-600" />
+          <div className="w-full max-w-sm bg-white border-4 border-amber-400 rounded-3xl p-6 text-slate-950 shadow-2xl">
+            <h3 className="text-base font-black text-slate-950 mb-2 flex items-center gap-2">
+              <HelpCircle className="w-5 h-5 text-amber-700" />
               추천 SOS 답변 힌트
             </h3>
-            <p className="text-xs text-slate-600 font-semibold mb-4">어떻게 말할지 막힐 때 아래 추천 문장을 따라 말해보세요!</p>
+            <p className="text-xs text-slate-900 font-extrabold mb-4">어떻게 말할지 막힐 때 아래 추천 문장을 따라 말해보세요!</p>
 
             <div className="space-y-2.5 mb-5">
               {topic.hints.map((hint, idx) => (
@@ -597,17 +606,17 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
                     submitStudentText(hint);
                     setShowSosModal(false);
                   }}
-                  className="w-full text-left p-3.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-slate-900 transition-all flex items-center justify-between shadow-sm"
+                  className="w-full text-left p-3.5 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 text-xs font-black text-slate-950 transition-all flex items-center justify-between shadow-sm"
                 >
                   <span>"{hint}"</span>
-                  <Volume2 className="w-4 h-4 text-amber-600 shrink-0 ml-2" />
+                  <Volume2 className="w-4 h-4 text-amber-800 shrink-0 ml-2" />
                 </button>
               ))}
             </div>
 
             <button
               onClick={() => setShowSosModal(false)}
-              className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-black hover:bg-slate-200"
+              className="w-full py-3 rounded-2xl bg-slate-200 text-slate-950 text-xs font-black hover:bg-slate-300"
             >
               닫기
             </button>
@@ -618,19 +627,19 @@ export default function ChatScreen({ topic, student, onSaveScrapbook, onEndSessi
       {/* Level Up Modal */}
       {levelUpModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-white border-4 border-amber-400 rounded-3xl p-6 text-center text-slate-900 shadow-2xl animate-bounce">
-            <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center shadow-md">
-              <Sparkles className="w-8 h-8 text-white" />
+          <div className="w-full max-w-xs bg-white border-4 border-amber-400 rounded-3xl p-6 text-center text-slate-950 shadow-2xl animate-bounce">
+            <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-amber-500 flex items-center justify-center shadow-md">
+              <Sparkles className="w-8 h-8 text-slate-950" />
             </div>
 
-            <h3 className="text-xl font-black text-amber-900 mb-2">LEVEL UP! 🎉</h3>
-            <p className="text-xs text-slate-700 font-bold leading-relaxed mb-6">
+            <h3 className="text-xl font-black text-amber-950 mb-2">LEVEL UP! 🎉</h3>
+            <p className="text-xs text-slate-950 font-black leading-relaxed mb-6">
               {levelUpModal}
             </p>
 
             <button
               onClick={() => setLevelUpModal(null)}
-              className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm shadow-md"
+              className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-sm shadow-md border border-amber-600"
             >
               계속 도전하기! 🔥
             </button>
