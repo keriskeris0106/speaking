@@ -117,10 +117,10 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
+      <div className="min-h-screen bg-[#FAF7F2] text-slate-900 flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <p className="text-xs font-semibold text-indigo-300">Speak & Grow 로딩 중...</p>
+          <div className="w-12 h-12 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="text-xs font-black text-amber-900">Speak & Grow 로딩 중...</p>
         </div>
       </div>
     );
@@ -137,7 +137,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#FAF7F2] text-slate-900 flex flex-col font-sans">
       
       {/* Header Bar */}
       <Header

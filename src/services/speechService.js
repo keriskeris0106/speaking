@@ -1,4 +1,4 @@
-// Web Speech API (STT & TTS) Service - 100% Free & No API Keys Required
+// Web Speech API (STT & TTS) Service - Robust Error Handling
 
 // Speech Synthesis (Text-to-Speech)
 export const speakText = (text, rate = 1.0, onEndCallback = null) => {
@@ -11,7 +11,7 @@ export const speakText = (text, rate = 1.0, onEndCallback = null) => {
   // Cancel any ongoing speech
   window.speechSynthesis.cancel();
 
-  // Strip Markdown stars or html tags before speaking
+  // Clean Markdown markers or html tags before speaking
   const cleanText = text.replace(/[*_~`]/g, '').replace(/<[^>]*>?/gm, '');
 
   const utterance = new SpeechSynthesisUtterance(cleanText);
@@ -42,25 +42,35 @@ export const stopSpeech = () => {
   }
 };
 
+// Check if browser supports Web Speech API
+export const isSpeechRecognitionSupported = () => {
+  return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+};
+
 // Speech Recognition (Speech-to-Text - Push-to-Talk)
 export class SpeechRecognizer {
   constructor() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      this.recognition = new SpeechRecognition();
-      this.recognition.continuous = true;
-      this.recognition.interimResults = true;
-      this.recognition.lang = 'en-US';
-    } else {
-      this.recognition = null;
-      console.warn('Speech Recognition not supported in this browser.');
-    }
+    this.recognition = null;
     this.isListening = false;
   }
 
-  startListening(onResult, onError) {
+  createRecognitionInstance() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return null;
+
+    const instance = new SpeechRecognition();
+    instance.continuous = true;
+    instance.interimResults = true;
+    instance.lang = 'en-US';
+    return instance;
+  }
+
+  startListening(onResult, onError, onEnd) {
+    // Re-create instance for fresh state
+    this.recognition = this.createRecognitionInstance();
+
     if (!this.recognition) {
-      if (onError) onError('브라우저가 마이크 인식을 지원하지 않습니다. Chrome/Safari 브라우저를 이용해 주세요.');
+      if (onError) onError('이 브라우저는 음성 인식을 지원하지 않습니다. Chrome/Safari 브라우저를 이용해 주세요.');
       return;
     }
 
@@ -81,19 +91,45 @@ export class SpeechRecognizer {
     };
 
     this.recognition.onerror = (event) => {
-      console.error('Speech recognition error:', event.error);
-      if (onError) onError(event.error);
+      console.warn('Speech recognition event error:', event.error);
+      this.isListening = false;
+
+      let friendlyMsg = '';
+      switch (event.error) {
+        case 'no-speech':
+          friendlyMsg = '소리가 들리지 않았어요. 마이크 버튼을 누른 상태에서 다시 말씀해 주세요!';
+          break;
+        case 'not-allowed':
+        case 'service-not-allowed':
+          friendlyMsg = '마이크 사용 권한이 거부되었습니다. 브라우저 주소창 차단을 해제해 주세요.';
+          break;
+        case 'audio-capture':
+          friendlyMsg = '마이크 장치를 찾을 수 없습니다. 마이크 연결을 확인해 주세요.';
+          break;
+        case 'network':
+          friendlyMsg = '네트워크 연결이 불안정합니다. 잠시 후 다시 시도해 주세요.';
+          break;
+        case 'aborted':
+          // User released mic or stopped manually
+          return;
+        default:
+          friendlyMsg = `음성 인식 오류 (${event.error}). 아래 텍스트 입력창으로도 입력 가능합니다!`;
+          break;
+      }
+
+      if (onError) onError(friendlyMsg);
     };
 
     this.recognition.onend = () => {
-      // Stopped listening
       this.isListening = false;
+      if (onEnd) onEnd();
     };
 
     try {
       this.recognition.start();
     } catch (e) {
       console.warn('Recognition start exception:', e);
+      this.isListening = false;
     }
   }
 
